@@ -3,8 +3,10 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.db.database import Base, get_db,engine
 from app import models
+from app.routers import round as round_router
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="Gass API")
+app.include_router(round_router.router)
 
 
 @app.get("/")
