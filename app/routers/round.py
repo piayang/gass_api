@@ -4,18 +4,21 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.permissions import User_permission as Perm, require_permission
+from app.core.deps import get_current_user
+from app.core.permissions import User_permission, require_perm
 from app.db.database import get_db
-from app.models import RecordStatus, Round, RoundStatus
-from app.schemas import    RoundOpen ,RoundClose, RoundOut   
+from app.models import RecordStatus, Round, RoundStatus, User
+from app.schemas import RoundClose, RoundOpen, RoundOut
 
 router = APIRouter(prefix="/rounds", tags=["Rounds"])
 
 
 @router.post("/open", response_model=RoundOut, status_code=status.HTTP_201_CREATED)
-def open_round(data: RoundOpen, db: Session = Depends(get_db)):
-    require_permission(db, data.open_userid, Perm.ROUND_OPEN)
-
+def open_round(
+    data: RoundOpen,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_perm(User_permission.ROUND_OPEN)),
+):
     # Rule 1: only one open round at a time
     current_open = db.scalar(
         select(Round).where(
@@ -54,6 +57,7 @@ def open_round(data: RoundOpen, db: Session = Depends(get_db)):
 
     rnd = Round(
         **data.model_dump(),
+        open_userid=user.userid,
         round_status=RoundStatus.OPEN,
         sts=RecordStatus.ACTIVE,
     )
@@ -64,9 +68,12 @@ def open_round(data: RoundOpen, db: Session = Depends(get_db)):
 
 
 @router.post("/{round_id}/close", response_model=RoundOut)
-def close_round(round_id: int, data: RoundClose, db: Session = Depends(get_db)):
-    require_permission(db, data.close_userid, Perm.ROUND_CLOSE)
-
+def close_round(
+    round_id: int,
+    data: RoundClose,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_perm(User_permission.ROUND_CLOSE)),
+):
     rnd = db.get(Round, round_id)
     if rnd is None or rnd.sts != RecordStatus.ACTIVE:
         raise HTTPException(status_code=404, detail="Round not found")
@@ -74,7 +81,7 @@ def close_round(round_id: int, data: RoundClose, db: Session = Depends(get_db)):
         raise HTTPException(status_code=409, detail="Round is already closed")
 
     rnd.round_status = RoundStatus.CLOSE
-    rnd.close_userid = data.close_userid
+    rnd.close_userid = user.userid
     rnd.close_datetime = datetime.now()
     if data.remark:
         rnd.remark = data.remark
@@ -85,7 +92,10 @@ def close_round(round_id: int, data: RoundClose, db: Session = Depends(get_db)):
 
 
 @router.get("/current", response_model=RoundOut | None)
-def get_current_round(db: Session = Depends(get_db)):
+def get_current_round(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     return db.scalar(
         select(Round).where(
             Round.round_status == RoundStatus.OPEN,
@@ -95,7 +105,11 @@ def get_current_round(db: Session = Depends(get_db)):
 
 
 @router.get("", response_model=list[RoundOut])
-def list_rounds(ac_date: date | None = None, db: Session = Depends(get_db)):
+def list_rounds(
+    ac_date: date | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     stmt = select(Round).order_by(Round.ac_date.desc(), Round.rounds)
     if ac_date is not None:
         stmt = stmt.where(Round.ac_date == ac_date)

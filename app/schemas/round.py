@@ -7,13 +7,11 @@ from app.models.enums import RecordStatus, RoundStatus
 
 class RoundOpen(BaseModel):
     ac_date: date
-    rounds: int = Field(..., ge=1, le=2)
-    open_userid: int = Field(..., gt=0)
+    rounds: int = Field(..., ge=1, le=2) 
     remark: str | None = Field(None, max_length=255)
 
 
-class RoundClose(BaseModel):
-    close_userid: int = Field(..., gt=0)
+class RoundClose(BaseModel): 
     remark: str | None = Field(None, max_length=255)
 
 

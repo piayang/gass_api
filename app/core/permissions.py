@@ -1,6 +1,8 @@
 from enum import Enum
-from fastapi import  HTTPException 
+from fastapi import  HTTPException ,Depends
+
 from sqlalchemy.orm import Session
+from app.core.deps import get_current_user
 from app.models import User, UserRole, UserStatus
 
 class User_permission(str, Enum):
@@ -28,14 +30,13 @@ ROLE_PERMISSIONS: dict[UserRole, set[User_permission]] = {
     },
 }
 
-def require_permission(db: Session, userid: int, perm: User_permission) -> User:
-    user = db.get(User, userid)
-    if user is None or user.sts != UserStatus.ACTIVE:
-        raise HTTPException(status_code=404, detail=f"User {userid} not found or resigned")
+def require_perm(perm: User_permission):
+    def checker(user: User = Depends(get_current_user)) -> User:
+        if perm not in ROLE_PERMISSIONS.get(user.user_role, set()):
+            raise HTTPException(
+                status_code=403,
+                detail=f"User {user.userid} ({user.user_role.value}) has no permission: {perm.value}",
+            )
+        return user
 
-    if perm not in ROLE_PERMISSIONS.get(user.user_role, set()):
-        raise HTTPException(
-            status_code=403,
-            detail=f"User {userid} ({user.user_role.value}) has no permission: {perm.value}",
-        )
-    return user
+    return checker
